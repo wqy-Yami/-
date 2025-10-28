@@ -1,0 +1,85 @@
+# 导入excel和word模块
+import pandas as pd
+from docx import Document
+from docx.oxml.shared import OxmlElement
+from docx.oxml.ns import qn
+import docx.opc.constants
+
+
+# 定义一个函数，用于添加超链接
+def add_hyperlink(paragraph, url, text, color="0000FF", underline=True):
+    """
+    在段落中插入一个可点击的超链接。
+
+    参数:
+    - paragraph: 目标段落对象
+    - url: 链接地址
+    - text: 显示的链接文本
+    - color: 字体颜色 (默认蓝色)
+    - underline: 是否显示下划线
+    """
+    part = paragraph.part
+    # 创建链接关系
+    r_id = part.relate_to(
+        url,
+        docx.opc.constants.RELATIONSHIP_TYPE.HYPERLINK,
+        is_external=True
+    )
+
+    # 创建XML超链接元素
+    hyperlink = OxmlElement('w:hyperlink')
+    hyperlink.set(qn('r:id'), r_id)
+
+    # 创建文本运行
+    new_run = OxmlElement('w:r')
+
+    # 设置运行属性
+    r_pr = OxmlElement('w:rPr')
+
+    # 设置颜色
+    color_element = OxmlElement('w:color')
+    color_element.set(qn('w:val'), color)
+    r_pr.append(color_element)
+
+    # 设置下划线
+    if underline:
+        underline_element = OxmlElement('w:u')
+        underline_element.set(qn('w:val'), 'single')
+        r_pr.append(underline_element)
+
+    new_run.append(r_pr)
+
+    # 添加文本
+    text_element = OxmlElement('w:t')
+    text_element.text = text
+    new_run.append(text_element)
+
+    # 组合元素
+    hyperlink.append(new_run)
+    paragraph._element.append(hyperlink)
+
+    return hyperlink
+
+
+# 读取excel文件，将相应字段转换为字符串，以免用科学计数法显示错误
+video_list = pd.read_excel('video_list.xlsx')
+speech_text = pd.read_excel('speech_text.xlsx')
+video_list['AwemeId'] = video_list['AwemeId'].astype(str)
+speech_text['VideoId'] = speech_text['VideoId'].astype(str)
+# 将两张表进行内连接
+merge_data = pd.merge(video_list, speech_text, 'inner', left_on='AwemeId', right_on='VideoId')
+# 打开一个新的文档
+document = Document()
+# 遍历合并后的excel表里面的字段，并写入文档
+for i in range(len(merge_data)):
+    # 同一类型产品只添加一次一级标题
+    if i == 0 or merge_data.iloc[i]['品牌'] != merge_data.iloc[i-1]['品牌']:
+        document.add_heading(merge_data.iloc[i]['品牌'], 1)
+    document.add_heading(merge_data.iloc[i]['视频标题'], 2)
+    document.add_paragraph(f"达人名称：{merge_data.iloc[i]['BloggerName']}")
+    paragraph = document.add_paragraph('网页链接：')
+    full_url = f"https://www.douyin.com/jingxuan?modal_id={merge_data.iloc[i]['AwemeId']}"
+    add_hyperlink(paragraph, full_url, full_url)
+    document.add_paragraph(merge_data.iloc[i]['视频文案'])
+# 保存为docx文件
+document.save('热门品牌视频文案.docx')
