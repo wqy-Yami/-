@@ -1,0 +1,51 @@
+# 导入所需的模块
+import pandas as pd
+import os
+import matplotlib.pyplot as plt
+from time import strftime, gmtime
+# 将matplotlib的字体设置为微软雅黑
+plt.rcParams['font.sans-serif'] = ['SimHei']
+# 将当前目录下的所有课程相关excel文件添加到列表中
+excel_list = []
+for file in os.listdir():
+    if file.endswith(".xlsx") and file != "user_level.xlsx":
+        excel_list.append(file)
+# 将excel_list列表中的数据添加到一个DataFrame中
+danmu = pd.DataFrame()
+for excel in excel_list:
+    data = pd.read_excel(excel, converters={'uid': str, 'id': str})
+    data['视频标题'] = excel
+    danmu = pd.concat([danmu, data], axis=0)
+# 将时间戳转换为日期，提取所需数据并添加新的列
+danmu['弹幕创建时间'] = pd.to_datetime(danmu['ctime'], unit='s')  # 直接转换为datetime类型
+danmu['年'] = danmu['弹幕创建时间'].dt.year  # 使用dt访问器提取年份
+danmu['月'] = danmu['弹幕创建时间'].dt.month  # 使用dt访问器提取月份
+danmu['星期'] = danmu['弹幕创建时间'].dt.day_name()  # 使用dt访问器weekday/dayofweek提取星期,返回0-6;day_name()返回英文星期几
+danmu['小时'] = danmu['弹幕创建时间'].dt.hour  # 使用dt访问器提取小时
+# 新建一个DataFrame，只包含2022年的数据
+danmu_year = danmu[danmu['年'] == 2022]
+
+# 绘制柱状图，横坐标为月份，纵坐标为弹幕数量，按照id列的计数结果进行降序排序，并取前10个
+# danmu_year.groupby('月')['id'].count().sort_values(ascending=False).head(10).plot(kind='bar')
+# 绘制折现图，横坐标为月份，纵坐标为用户数量
+danmu_year.groupby('月')['uid'].nunique().plot(kind='line', xlabel='月份', ylabel='uid', title='弹幕数量统计')
+# 保存图，并显示
+plt.savefig('弹幕数量统计.png')
+plt.show()
+
+# 统计每个用户的弹幕数量，transform保留原有结构
+danmu['弹幕用户数'] = danmu.groupby('uid')['id'].transform('count')
+# 导入user_level.xlsx文件，将uid类型转换为字符串，并将数据与danmu进行内连接赋予给新的DataFrame
+user_level = pd.read_excel('user_level.xlsx')
+user_level['uid'] = user_level['uid'].astype(str)
+danmu_level = pd.merge(danmu, user_level, 'inner', on='uid')
+# 设置显示列数和行数
+pd.set_option('display.max_columns', 13)
+pd.set_option('display.max_rows', 300)
+# 将毫秒转换为秒，并格式化时间为"时:分:秒"格式
+danmu['progress'] = danmu['progress']/1000
+danmu['progress'] = danmu['progress'].map(lambda x: strftime('%H:%M:%S', gmtime(x)))
+# 筛选相应的视频数据
+p = danmu[danmu['视频标题'] == '5、Python.xlsx']
+print(p)
+
